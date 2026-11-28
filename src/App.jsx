@@ -4561,23 +4561,6 @@ export default function App() {
                     </button>
                   ))}
                 </nav>
-                <label className="admin-section-picker">
-                  {t("Administrationsbereiche")}
-                  <select
-                    value={adminTab}
-                    disabled={busy}
-                    onChange={(e) => {
-                      const section = e.target.value;
-                      act(() => openAdminSection(section));
-                    }}
-                  >
-                    {adminSections.map(([id, label]) => (
-                      <option key={id} value={id}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
               </div>
             }
           >

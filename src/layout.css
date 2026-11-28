@@ -253,9 +253,6 @@
   .admin-rail .admin-tabs {
     margin: 0;
   }
-  .admin-section-picker {
-    display: none;
-  }
   .admin-rail .admin-tabs button {
     text-align: start;
   }
@@ -591,9 +588,6 @@
     box-shadow: var(--navigation-shadow);
     backdrop-filter: var(--glass-filter);
   }
-  :root[data-layout="modern"] .admin-section-picker {
-    margin: 0;
-  }
   :root[data-layout="modern"] :is(.admin-rail .admin-tabs, .editor-items) {
     gap: 0.15rem;
   }
@@ -843,11 +837,12 @@
   .sync-offer { margin-block-start: 0; }
   .sync-choices { grid-template-columns: 1fr; }
   .admin-rail .admin-tabs {
-    display: none;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
   }
-  .admin-section-picker {
-    display: block;
-    margin-bottom: 0.5rem;
+  .admin-rail .admin-tabs button {
+    min-height: 44px;
+    overflow-wrap: anywhere;
   }
   .topbar .preferences-menu > summary > span {
     display: none;
