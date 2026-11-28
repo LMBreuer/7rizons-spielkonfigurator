@@ -551,7 +551,16 @@
     background: var(--cliffs-image) center / cover no-repeat;
     opacity: 0.66;
   }
-  :root[data-layout="modern"]:not([data-theme="contrast"]):is([data-background="neutral"], [data-background="particle-waves"]) body::before {
+  :root[data-layout="modern"]:not([data-theme="contrast"])[data-background="neutral"] body::before {
+    background:
+      radial-gradient(ellipse 95% 90% at 0% 95%, color-mix(in srgb, var(--teal) 25%, transparent), transparent 90%),
+      radial-gradient(ellipse 88% 95% at 100% 88%, color-mix(in srgb, var(--purple) 22%, transparent), transparent 90%),
+      linear-gradient(128deg,
+        color-mix(in srgb, var(--blue) 24%, var(--bg)),
+        color-mix(in srgb, var(--purple) 12%, var(--bg)) 55%,
+        color-mix(in srgb, var(--blue) 16%, var(--bg)));
+  }
+  :root[data-layout="modern"]:not([data-theme="contrast"])[data-background="particle-waves"] body::before {
     background:
       radial-gradient(ellipse at 0% 76%, color-mix(in srgb, var(--teal) 13%, transparent), transparent 59%),
       radial-gradient(ellipse at 98% 14%, color-mix(in srgb, var(--purple) 22%, transparent), transparent 62%),
@@ -560,9 +569,14 @@
   }
   :root[data-layout="modern"]:not([data-theme="contrast"])[data-background="particle-waves"] body::after {
     inset-block-start: auto;
-    block-size: min(82vh, 65rem);
+    block-size: min(54vh, 40rem);
     background: linear-gradient(105deg, var(--teal), var(--blue) 51%, var(--purple));
-    mask: url("./assets/backgrounds/particle-waves.png") 62% bottom / cover no-repeat;
+    /* Keep a continuous slice of the foreground dots along the viewport edge. */
+    mask-image: linear-gradient(to bottom, transparent, black 22%), url("./assets/backgrounds/particle-waves.png");
+    mask-size: 100% 100%, max(135%, 125vh) auto;
+    mask-position: center, 62% 72%;
+    mask-repeat: no-repeat;
+    mask-composite: intersect;
     opacity: var(--wave-opacity);
   }
   :root[data-layout="modern"] .topbar-shell {

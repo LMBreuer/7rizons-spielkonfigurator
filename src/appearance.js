@@ -19,10 +19,10 @@ export function initialLayout(storage) {
 
 export const BACKGROUND_KEY = "7rizons:background:v1";
 export const BACKGROUNDS = [
-  ["wave-grid", "Wellengitter"],
+  ["cosmic-cliffs", "Cosmic Cliffs"],
   ["neutral", "Farbverlauf"],
   ["particle-waves", "Partikelwellen"],
-  ["cosmic-cliffs", "Cosmic Cliffs"],
+  ["wave-grid", "Wellengitter"],
 ];
 
 export function initialBackground(storage) {
@@ -30,5 +30,5 @@ export function initialBackground(storage) {
     const value = storage.getItem(BACKGROUND_KEY);
     if (BACKGROUNDS.some(([id]) => id === value)) return value;
   } catch {}
-  return BACKGROUNDS[0][0];
+  return "particle-waves";
 }

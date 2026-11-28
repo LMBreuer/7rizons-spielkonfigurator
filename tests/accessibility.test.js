@@ -46,8 +46,9 @@ test("the new layout is default and the saved classic layout restores", () => {
     "classic",
   );
 });
-test("only available backgrounds are restored, and the wave grid is the default", () => {
-  assert.equal(initialBackground({ getItem: () => "unknown" }), "wave-grid");
+test("only available backgrounds are restored, and particle waves are the default", () => {
+  for (const value of [null, "unknown"])
+    assert.equal(initialBackground({ getItem: () => value }), "particle-waves");
   for (const [id] of BACKGROUNDS)
     assert.equal(initialBackground({ getItem: () => id }), id);
 });
@@ -240,7 +241,8 @@ test("semantic audit, keyboard navigation, live sorting feedback and forms acros
       "true",
     );
     const background = screen.getByRole("combobox", { name: "Hintergrund" });
-    assert.equal(background.value, "wave-grid");
+    assert.equal(background.value, "particle-waves");
+    assert.deepEqual(Array.from(background.options, option => option.text), ["Cosmic Cliffs", "Farbverlauf", "Partikelwellen", "Wellengitter"]);
     for (const id of ["neutral", "particle-waves"]) {
       await user.selectOptions(background, id);
       assert.equal(document.documentElement.dataset.background, id);

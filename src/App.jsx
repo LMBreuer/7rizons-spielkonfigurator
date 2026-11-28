@@ -689,9 +689,6 @@ export default function App() {
   }, [layout]);
   useEffect(() => {
     document.documentElement.dataset.background = background;
-    try {
-      localStorage.setItem(BACKGROUND_KEY, background);
-    } catch {}
   }, [background]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -2650,10 +2647,16 @@ export default function App() {
                   <span>{t("Hintergrund")}</span>
                   <select
                     value={background}
-                    onChange={(event) => setBackground(event.target.value)}
+                    onChange={(event) => {
+                      const choice = event.target.value;
+                      setBackground(choice);
+                      try { localStorage.setItem(BACKGROUND_KEY, choice); } catch {}
+                    }}
                   >
-                    {BACKGROUNDS.map(([id, label]) => (
-                      <option value={id} key={id}>{t(label)}</option>
+                    {BACKGROUNDS.map(([id, label]) => [id, t(label)])
+                      .sort((a, b) => a[1].localeCompare(b[1], language))
+                      .map(([id, label]) => (
+                      <option value={id} key={id}>{label}</option>
                     ))}
                   </select>
                 </label>
