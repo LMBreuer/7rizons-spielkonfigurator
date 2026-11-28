@@ -788,6 +788,15 @@ test("semantic audit, keyboard navigation, live sorting feedback and forms acros
     );
     assert.equal(completeSheet.result.reflections[0].stars, "Rollenwechsel");
     await audit("worksheet with playtest report and an original version");
+    await openSheets();
+    await user.click(screen.getByRole("button", { name: "Arbeitsblätter verwalten" }));
+    await user.click(screen.getByRole("button", { name: "Umbenennen" }));
+    const sheetName = screen.getByLabelText("Name des Arbeitsblatts");
+    await user.clear(sheetName);
+    await user.type(sheetName, "Seminarprobe");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    await user.click(screen.getByRole("button", { name: /Seminarprobe/ }));
+    assert.equal(document.querySelector(".sheet-menu summary").textContent, "Seminarprobe");
     const firstProject = localStorage.getItem("7rizons:active-project");
     const projectTrigger = screen.getByText("Projekte", {
       selector: "summary",
@@ -799,7 +808,7 @@ test("semantic audit, keyboard navigation, live sorting feedback and forms acros
     );
     await user.click(screen.getByRole("button", { name: "Projekte verwalten" }));
     const downloadProject = screen.getByRole("button", {
-      name: "Aktuelles Projekt exportieren",
+      name: /„.*“ exportieren/,
     });
     const createUrl = URL.createObjectURL;
     const clickAnchor = dom.window.HTMLAnchorElement.prototype.click;
@@ -815,7 +824,9 @@ test("semantic audit, keyboard navigation, live sorting feedback and forms acros
       };
       await user.click(downloadProject);
       assert.match(filename, /\.json$/);
-      assert.equal(JSON.parse(await downloaded.text()).draft.id, firstProject);
+      const exported = JSON.parse(await downloaded.text());
+      assert.equal(exported.draft.id, firstProject);
+      assert.equal(exported.worksheets[0].name, "Seminarprobe");
     } finally {
       URL.createObjectURL = createUrl;
       dom.window.HTMLAnchorElement.prototype.click = clickAnchor;
@@ -837,6 +848,18 @@ test("semantic audit, keyboard navigation, live sorting feedback and forms acros
     await user.click(document.querySelector(".project-menu summary"));
     await user.click(screen.getByRole("button", { name: "Projekte verwalten" }));
     await audit("project management");
+    // Exporting the inactive device project must keep the current editor open.
+    try {
+      URL.createObjectURL = blob => { downloaded = blob; return createUrl(blob); };
+      dom.window.HTMLAnchorElement.prototype.click = () => {};
+      await user.click(screen.getByRole("button", { name: "„Unbenanntes Projekt“ exportieren" }));
+      assert.equal(JSON.parse(await downloaded.text()).draft.id, secondProject);
+      assert.equal(localStorage.getItem("7rizons:active-project"), firstProject);
+    } finally {
+      URL.createObjectURL = createUrl;
+      dom.window.HTMLAnchorElement.prototype.click = clickAnchor;
+    }
+
     await user.click(screen.getByRole("button", { name: "„Navigationstest“ löschen" }));
     assert.equal(localStorage.getItem("7rizons:project:v1:" + firstProject), null);
     assert.notEqual(localStorage.getItem("7rizons:active-project"), firstProject);
@@ -890,7 +913,7 @@ test("semantic audit, keyboard navigation, live sorting feedback and forms acros
     );
     await audit("interactive workshop form");
     await step("Übersicht");
-    await user.click(screen.getByRole("button", { name: "KI-Optionen" }));
+    await user.click(screen.getByRole("button", { name: "Arbeitsblatt mit KI aufbereiten" }));
     const builder = within(
       screen.getByRole("group", { name: "Weg zum Arbeitsblatt" }),
     );

@@ -22,13 +22,11 @@ const accessLabels = {
 };
 
 function WorkshopAssignment({ project, workshops, act, busy, onChange }) {
-  const [selected, setSelected] = useState("");
-  const available = workshops.filter(
-    (workshop) =>
-      workshop.active && !project.workshop_ids.includes(workshop.id),
-  );
-  const assigned = workshops.filter((workshop) =>
-    project.workshop_ids.includes(workshop.id),
+  const [query, setQuery] = useState("");
+  const matches = workshops.filter(
+    (w) =>
+      (w.active || project.workshop_ids.includes(w.id)) &&
+      w.title.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
   );
   const change = (id, link) =>
     act(async () => {
@@ -39,7 +37,6 @@ function WorkshopAssignment({ project, workshops, act, busy, onChange }) {
           p_link: link,
         }),
       );
-      if (id === selected) setSelected("");
       onChange(
         link
           ? [...project.workshop_ids, id]
@@ -47,59 +44,44 @@ function WorkshopAssignment({ project, workshops, act, busy, onChange }) {
       );
     });
   return (
-    <details className="settings-disclosure project-assignment">
-      <summary>
-        {t("Workshops zuordnen")} ({assigned.length})
+    <details
+      className="switch-menu assignment-menu"
+      onToggle={(e) => {
+        if (e.currentTarget.open)
+          e.currentTarget.querySelector("input")?.focus();
+        else setQuery("");
+      }}
+    >
+      <summary
+        className="button secondary"
+        aria-label={t("Workshops für „{0}“ zuordnen", { 0: project.title })}
+      >
+        {t("Workshops zuordnen")}
       </summary>
-      {assigned.map((workshop) => (
-        <div className="archive-row" key={workshop.id}>
-          <span>{workshop.title}</span>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={busy}
-            aria-label={t("Zuordnung zu „{0}“ lösen", { 0: workshop.title })}
-            onClick={() => change(workshop.id, false)}
-          >
-            {t("Zuordnung lösen")}
-          </button>
-        </div>
-      ))}
-      {available.length > 0 && (
-        <form
-          className="project-assignment-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (selected) change(selected, true);
-          }}
-        >
-          <label>
-            {t("Workshop")}
-            <select
-              value={selected}
-              onChange={(event) => setSelected(event.target.value)}
+      <div className="menu-body">
+        <label>
+          {t("Workshops suchen")}
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        </label>
+        {matches.map((w) => (
+          <label className="assignment-option" key={w.id}>
+            <input
+              type="checkbox"
               disabled={busy}
-            >
-              <option value="">{t("Workshop auswählen")}</option>
-              {available.map((workshop) => (
-                <option key={workshop.id} value={workshop.id}>
-                  {workshop.title}
-                </option>
-              ))}
-            </select>
+              checked={project.workshop_ids.includes(w.id)}
+              onChange={(e) => change(w.id, e.target.checked)}
+            />
+            {w.title}
           </label>
-          <button
-            type="submit"
-            className="button secondary"
-            disabled={!selected || busy}
-          >
-            {t("Zuordnen")}
-          </button>
-        </form>
-      )}
-      {assigned.length === 0 && available.length === 0 && (
-        <p className="muted">{t("Keine aktiven Workshops verfügbar.")}</p>
-      )}
+        ))}
+        {!matches.length && (
+          <p className="muted">{t("Keine passenden Workshops.")}</p>
+        )}
+      </div>
     </details>
   );
 }
@@ -137,7 +119,41 @@ export function AdminProjectList({
         <section className="admin-project-row" key={project.id}>
           <div className="archive-row">
             <span>
-              <strong>{project.title}</strong>
+              {project.admin_access ||
+              project.is_owner ||
+              project.status === "approved" ? (
+                <button
+                  className="text-button project-open"
+                  disabled={busy}
+                  onClick={() =>
+                    act(async () => {
+                      const current = project.admin_access || project.is_owner;
+                      const snapshot = unwrap(
+                        await (current
+                          ? cloud.rpc("read_admin_project", {
+                              p_project: project.id,
+                            })
+                          : cloud.rpc("read_approved_project", {
+                              p_request: project.request_id,
+                            })),
+                      );
+                      openProject(project, snapshot);
+                    })
+                  }
+                >
+                  <strong>{project.title}</strong>
+                </button>
+              ) : (
+                <strong>{project.title}</strong>
+              )}
+              {project.admin_access && (
+                <small>
+                  {workshops
+                    .filter((w) => project.workshop_ids.includes(w.id))
+                    .map((w) => w.title)
+                    .join(" · ") || t("Keinem Workshop zugewiesen")}
+                </small>
+              )}
               <small>
                 {timestamp(project.updated_at)}
                 {!project.admin_access &&
@@ -153,41 +169,9 @@ export function AdminProjectList({
                 {project.is_owner && " · " + t("Ihr Projekt")}
               </small>
             </span>
-            {project.admin_access || project.is_owner ? (
-              <button
-                className="button secondary"
-                disabled={busy}
-                onClick={() =>
-                  act(async () => {
-                    const snapshot = unwrap(
-                      await cloud.rpc("read_admin_project", {
-                        p_project: project.id,
-                      }),
-                    );
-                    openProject(project, snapshot);
-                  })
-                }
-              >
-                {t("Projekt öffnen")}
-              </button>
-            ) : project.status === "approved" ? (
-              <button
-                className="button secondary"
-                disabled={busy}
-                onClick={() =>
-                  act(async () => {
-                    const snapshot = unwrap(
-                      await cloud.rpc("read_approved_project", {
-                        p_request: project.request_id,
-                      }),
-                    );
-                    openProject(project, snapshot);
-                  })
-                }
-              >
-                {t("Freigegebenen Stand öffnen")}
-              </button>
-            ) : (
+            {!project.admin_access &&
+              !project.is_owner &&
+              project.status !== "approved" &&
               superadmin && (
                 <button
                   className="button secondary"
@@ -225,31 +209,30 @@ export function AdminProjectList({
                       : "Freigabe anfragen",
                   )}
                 </button>
-              )
-            )}
+              )}
             {!project.admin_access && mail?.id === project.id && (
               <a className="button secondary" href={mail.href}>
                 {t("Mailentwurf öffnen")}
               </a>
             )}
+            {project.admin_access && (
+              <WorkshopAssignment
+                project={project}
+                workshops={workshops}
+                act={act}
+                busy={busy}
+                onChange={(ids) =>
+                  setProjects((items) =>
+                    items.map((item) =>
+                      item.id === project.id
+                        ? { ...item, workshop_ids: ids }
+                        : item,
+                    ),
+                  )
+                }
+              />
+            )}
           </div>
-          {project.admin_access && (
-            <WorkshopAssignment
-              project={project}
-              workshops={workshops}
-              act={act}
-              busy={busy}
-              onChange={(ids) =>
-                setProjects((items) =>
-                  items.map((item) =>
-                    item.id === project.id
-                      ? { ...item, workshop_ids: ids }
-                      : item,
-                  ),
-                )
-              }
-            />
-          )}
         </section>
       ))}
       {more && (
@@ -382,10 +365,9 @@ export function WorkshopInvite({ workshop, act, message }) {
           </a>
         </div>
       )}
-      <details className="settings-disclosure workshop-manual-code">
-        <summary>{t("Zugangscode")}</summary>
+      <div className="workshop-code">
         <label>
-          <span className="sr-only">{t("Zugangscode")}</span>
+          {t("Zugangscode")}
           <input
             readOnly
             value={workshop.join_code}
@@ -403,7 +385,7 @@ export function WorkshopInvite({ workshop, act, message }) {
         >
           {t("Workshop-Code kopieren")}
         </button>
-      </details>
+      </div>
     </div>
   );
 }
@@ -424,24 +406,21 @@ export function WorkshopProjectList({ projects }) {
 
 export function WorkshopManagement({ workshop, act }) {
   const [projects, setProjects] = useState(null);
-  return (
-    <details
-      className="settings-disclosure"
-      onToggle={(e) => {
-        if (e.currentTarget.open)
-          act(async () =>
-            setProjects(
-              unwrap(
-                await cloud.rpc("list_workshop_projects", {
-                  p_workshop: workshop.id,
-                }),
-              ),
-            ),
-          );
-      }}
-    >
-      <summary>{t("Zugeordnete Projekte")}</summary>
-      {projects && <WorkshopProjectList projects={projects} />}
-    </details>
+  useEffect(() => {
+    let active = true;
+    act(async () => {
+      const rows = unwrap(
+        await cloud.rpc("list_workshop_projects", { p_workshop: workshop.id }),
+      );
+      if (active) setProjects(rows);
+    });
+    return () => {
+      active = false;
+    };
+  }, [workshop.id]);
+  return projects ? (
+    <WorkshopProjectList projects={projects} />
+  ) : (
+    <p role="status">{t("Projekte werden geladen …")}</p>
   );
 }

@@ -212,6 +212,9 @@ test("database migration enforces private drafts, admin roles, explicit submissi
     assert.equal(shared.worksheets, undefined);
     assert.equal(shared.pendingRequest, undefined);
     await db.query("select public.review_submission($1)", [submission]);
+    for (const reviewed of [false, true]) {
+      assert.equal((await db.query("select public.set_submission_review($1,$2) as status", [submission, reviewed])).rows[0].status, reviewed ? "gesichtet" : "eingereicht");
+    }
     await assert.rejects(
       () =>
         db.query(
@@ -656,6 +659,12 @@ test("database migration enforces private drafts, admin roles, explicit submissi
       ]),
       [],
     );
+    await identity(other);
+    await assert.rejects(() => sql("select public.promote_superadmin($1)", [other]), /Nur Superadministration/);
+    await identity(admin);
+    await sql("select public.promote_superadmin($1)", [other]);
+    await identity(other);
+    assert.equal((await first("select public.is_superadmin() as granted")).granted, true);
   } finally {
     await db.close();
   }

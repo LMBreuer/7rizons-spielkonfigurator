@@ -8,6 +8,7 @@ import {
 } from "../supabase/functions/_shared/priority.js";
 import { translate } from "../supabase/functions/_shared/translations.js";
 export default function Priority({
+  showWorksheetJump,
   draft,
   onChange,
   onAnnounce,
@@ -173,6 +174,7 @@ export default function Priority({
             "Sortieren Sie die Mechaniken nach Priorität und entfernen Sie, was außer den Kernelementen entfallen soll. Ziehen Sie am Griff ⠿ oder verwenden Sie die Pfeil-Buttons. Der Safety-Rahmen bleibt immer enthalten.",
           )}
         </p>
+        {showWorksheetJump && <a className="worksheet-jump" href="#worksheet-paths">{t("Zur Arbeitsblatt-Auswahl ↓")}</a>}
       </div>
       {conflicts({
         ...draft,

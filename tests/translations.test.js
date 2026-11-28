@@ -74,6 +74,8 @@ test("all explicitly translated literal UI strings have an English entry", async
     "src/ContentLibrary.jsx",
     "src/GuidedTour.jsx",
     "src/Members.jsx",
+    "src/WorkshopAdmin.jsx",
+    "src/WorksheetLibrary.jsx",
     "src/ProjectModeration.jsx",
     "src/Priority.jsx",
     "src/AppearanceSwitch.jsx",

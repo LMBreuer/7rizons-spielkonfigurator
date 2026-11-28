@@ -2,8 +2,8 @@ import React, { useMemo } from "react";
 import { displayDate } from "../supabase/functions/_shared/fields.js";
 import {
   cardTypeKey,
-  worksheetCards,
 } from "../supabase/functions/_shared/card-text.js";
+import { orderedSheetCards, worksheetSections } from "./worksheet-order.js";
 import WorksheetCards from "./WorksheetCards.jsx";
 import { PrintableCards } from "./CardPrintFaces.jsx";
 import { CARD_PRINT_DEFAULTS } from "../supabase/functions/_shared/card-print.js";
@@ -31,7 +31,8 @@ export default function Worksheet({
   const { LE, MK, blocks } = catalogFor(draft);
   const language = draft.language || "de",
     t = (text, values) => translate(text, language, values);
-  const cards = useMemo(() => worksheetCards(result), [result]);
+  const sections = useMemo(() => worksheetSections(result, draft, MK), [result, draft, MK]);
+  const cards = useMemo(() => orderedSheetCards(result, sections), [result, sections]);
   const notes = result.notes || [];
   const mechanicName = (id) => t(MK.find((item) => item.id === id)?.label);
   const defaultType = (id) => mechanicName(id) || t("Spielkarte");
@@ -55,11 +56,6 @@ export default function Worksheet({
         ` ${source.provider} · ${source.model || t("manueller Import")}`}
     </>
   );
-  const isBase = (m) =>
-    Boolean(
-      MK.find((x) => x.id === m.mechanismId)?.basis &&
-      !draft.priority?.promoted?.includes(m.mechanismId),
-    );
   return (
     <article
       className={overview ? "worksheet worksheet-overview" : "worksheet"}
@@ -108,8 +104,7 @@ export default function Worksheet({
           .map((id) => t(LE.find((l) => l.id === id)?.label))
           .join(" · ")}
       </p>
-      {[false, true].map((base) => {
-        const items = result.mechanisms.filter((m) => isBase(m) === base);
+      {sections.map((items, base) => {
         if (!items.length) return null;
         return (
           <React.Fragment key={String(base)}>

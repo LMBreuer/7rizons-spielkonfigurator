@@ -55,3 +55,16 @@ test("Card Markdown treats HTML as text and rejects invalid saved layout nodes",
     false,
   );
 });
+
+test("card designer follows the worksheet sections and preserves order within each mechanism", async () => {
+  const { worksheetSections, orderedSheetCards } = await import("../src/worksheet-order.js");
+  const result = {
+    mechanisms: ["base", "new", "promoted"].map(mechanismId => ({ mechanismId })),
+    cards: ["base", "promoted", "new", "base"].map((mechanismId, id) => ({ id, mechanismId })),
+  };
+  const groups = worksheetSections(result, { priority: { promoted: ["promoted"] } }, [
+    { id: "base", basis: true }, { id: "promoted", basis: true }, { id: "new" },
+  ]);
+  assert.deepEqual(orderedSheetCards(result, groups).map(card => card.id), [2, 1, 0, 3]);
+  assert.deepEqual(result.cards.map(card => card.id), [0, 1, 2, 3]);
+});

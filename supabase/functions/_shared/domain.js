@@ -508,6 +508,7 @@ export function readSnapshot(x) {
         fail("Ein gespeichertes Arbeitsblatt ist unvollständig.");
       return {
         id: raw.id,
+        ...(typeof raw.name === "string" && raw.name.trim() ? { name: raw.name.trim().slice(0, 120) } : {}),
         createdAt: new Date(raw.createdAt).toISOString(),
         ...clean,
         ...(raw.original !== undefined

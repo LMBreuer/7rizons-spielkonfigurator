@@ -3,7 +3,7 @@ import { t } from "./i18n.js";
 
 export function TourButton({ onClick, disabled }) {
   return (
-    <button type="button" className="tour-start no-print" disabled={disabled} onClick={onClick}>
+    <button type="button" className="button tour-start no-print" disabled={disabled} onClick={onClick}>
       <span aria-hidden="true">?</span>
       {t("Kurztour")}
     </button>

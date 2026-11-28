@@ -182,42 +182,50 @@ function AccountDirectory({ act, busy }) {
           <li key={person.user_id}>
             <div>
               <strong>{person.email}</strong>
-              <small>{t(roleLabels[person.account_role])}</small>
+              {person.account_role === "superadmin" && (
+                <small>{t(roleLabels.superadmin)}</small>
+              )}
             </div>
             {person.account_role !== "superadmin" && (
-              <button
-                className="text-button"
-                disabled={busy}
-                onClick={() =>
-                  act(async () => {
-                    const grant = person.account_role !== "admin";
-                    if (
-                      !window.confirm(
-                        t(
-                          grant
-                            ? "„{0}“ Administrationsrechte für den Konfigurator erteilen?"
-                            : "„{0}“ die Administrationsrechte entziehen?",
-                          { 0: person.email },
-                        ),
-                      )
-                    )
-                      return;
-                    unwrap(
-                      await cloud.rpc("set_account_admin", {
-                        p_user: person.user_id,
-                        p_admin: grant,
-                      }),
-                    );
-                    await load(query, offset);
-                  })
-                }
-              >
-                {t(
-                  person.account_role === "admin"
-                    ? "Adminrechte entziehen"
-                    : "Adminrechte erteilen",
-                )}
-              </button>
+              <label className="directory-role">
+                <span className="sr-only">
+                  {t("Rolle für {0}", { 0: person.email })}
+                </span>
+                <select
+                  disabled={busy}
+                  value={person.account_role}
+                  onChange={(event) => {
+                    const role = event.target.value;
+                    const prompt = {
+                      superadmin:
+                        "„{0}“ zur Superadministration ernennen? Dieses Konto kann anschließend globale Rollen vergeben.",
+                      admin:
+                        "„{0}“ Administrationsrechte für den Konfigurator erteilen?",
+                      member: "„{0}“ die Administrationsrechte entziehen?",
+                    }[role];
+                    if (!window.confirm(t(prompt, { 0: person.email }))) return;
+                    act(async () => {
+                      unwrap(
+                        await (role === "superadmin"
+                          ? cloud.rpc("promote_superadmin", {
+                              p_user: person.user_id,
+                            })
+                          : cloud.rpc("set_account_admin", {
+                              p_user: person.user_id,
+                              p_admin: role === "admin",
+                            })),
+                      );
+                      await load(query, offset);
+                    });
+                  }}
+                >
+                  {["member", "admin", "superadmin"].map((role) => (
+                    <option value={role} key={role}>
+                      {t(roleLabels[role])}
+                    </option>
+                  ))}
+                </select>
+              </label>
             )}
           </li>
         ))}
@@ -255,14 +263,14 @@ export default function Members({ workshops, superadmin, act, busy }) {
     <section className="panel">
       <h2>{t("Mitglieder")}</h2>
       <label className="member-scope" data-tour="admin-members">
-        {t("Mitglieder anzeigen")}
+        {t("Nach Workshop filtern")}
         <select value={scope} onChange={(e) => setScope(e.target.value)}>
           {superadmin && (
             <option value="accounts">{t("Alle bestätigten Konten")}</option>
           )}
           {workshops.map((w) => (
             <option value={w.id} key={w.id}>
-              {w.title}
+              {t("Workshop · {0}", { 0: w.title })}
             </option>
           ))}
         </select>

@@ -250,13 +250,13 @@
   .admin-title {
     margin-bottom: 1rem;
   }
-  .admin-workspace .admin-tabs {
+  .admin-rail .admin-tabs {
     margin: 0;
   }
   .admin-section-picker {
     display: none;
   }
-  .admin-workspace .admin-tabs button {
+  .admin-rail .admin-tabs button {
     text-align: start;
   }
   .workspace-layout {
@@ -742,7 +742,7 @@
     grid-template-columns: clamp(12.75rem, 17vw, 13.5rem) minmax(0, 1fr);
     gap: clamp(1rem, 2.5vw, 1.7rem);
   }
-  :root[data-layout="modern"] .admin-workspace .admin-tabs {
+  :root[data-layout="modern"] .admin-rail .admin-tabs {
     display: grid;
   }
   :root[data-layout="modern"] :is(.admin-rail, .configurator-rail) {
@@ -828,7 +828,7 @@
 @media screen and (max-width: 640px) {
   .sync-offer { margin-block-start: 0; }
   .sync-choices { grid-template-columns: 1fr; }
-  .admin-workspace .admin-tabs {
+  .admin-rail .admin-tabs {
     display: none;
   }
   .admin-section-picker {
@@ -919,4 +919,54 @@
     box-shadow: none;
     backdrop-filter: none;
   }
+}
+
+@media screen {
+  .footer-links {
+    align-items: center;
+    justify-content: flex-end;
+    margin-inline-start: auto;
+  }
+  .footer-links .tour-start {
+    padding: .35rem .75rem;
+    min-height: 2.25rem;
+  }
+  .footer-links .tour-start:hover { text-decoration: none; }
+  .worksheet-list { max-height: min(42vh, 22rem); overflow-y: auto; }
+  .sheet-menu summary { overflow-wrap: anywhere; }
+  .archive-row .project-open { flex: 1; text-align: start; overflow-wrap: anywhere; color: var(--ink); }
+  .archive-row .project-open small, .archive-row > div > small { display: block; color: var(--muted); }
+  .archive-row .project-open:hover strong { text-decoration: underline; }
+  .archive-row > div:has(> small) { flex: 1; min-width: 0; }
+  .assignment-menu .menu-body { inset-inline: auto 0; width: min(21rem, 78vw); }
+  .menu-body label.assignment-option, .workshop-settings label.assignment-option {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .4rem 0;
+    margin: 0;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  label.assignment-option input[type="checkbox"] { width: 1.1rem; height: 1.1rem; flex: none; margin: 0; }
+  .workshop-settings { display: grid; gap: .85rem; max-width: 32rem; }
+  .workshop-settings label { margin: 0; }
+  .workshop-settings .button { justify-self: start; }
+  .workshop-code { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+  .workshop-code > label { margin: 0; min-width: 0; flex: 1 1 15rem; }
+  .button[aria-pressed="true"] { color: var(--blue); background: var(--blue-light); box-shadow: var(--selection-relief); }
+  .step-next:has(> button + button) { gap: .65rem; }
+  .priority-panel .worksheet-jump { font-size: .875rem; color: var(--muted); }
+}
+@media screen and (max-width: 640px) {
+  .step-next:has(> button + button) { display: grid; }
+  .assignment-menu .menu-body { position: static; width: 100%; margin-block-start: .25rem; }
+  .assignment-menu[open] { width: 100%; }
+}
+@media screen {
+  main:has(.assignment-menu[open], .project-versions[open]) { position: relative; z-index: 2; }
+  .project-versions .menu-body { inset-inline: auto 0; }
+  .project-versions section { display: grid; grid-template-columns: 1fr 1fr; }
+  .project-versions section strong { grid-column: 1 / -1; padding-inline: .5rem; }
+  .project-versions section + section { border-top: 1px solid var(--line); padding-top: .5rem; }
 }

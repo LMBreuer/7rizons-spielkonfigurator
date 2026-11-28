@@ -17,6 +17,7 @@ import {
   savedCardPrint,
 } from "../supabase/functions/_shared/card-print.js";
 import ContentLibrary from "./ContentLibrary.jsx";
+import WorkshopAdmin from "./WorkshopAdmin.jsx";
 import Members, { WorkshopRoster } from "./Members.jsx";
 import {
   catalogFor,
@@ -27,7 +28,6 @@ import {
   AdminProjectList,
   ProjectRequests,
   WorkshopInvite,
-  WorkshopManagement,
   WorkshopProjectList,
 } from "./ProjectModeration.jsx";
 import {
@@ -64,6 +64,8 @@ import {
   priorityOf,
 } from "../supabase/functions/_shared/priority.js";
 import Priority from "./Priority.jsx";
+import WorksheetLibrary, { sheetLabel } from "./WorksheetLibrary.jsx";
+import { orderedSheetCards, worksheetSections } from "./worksheet-order.js";
 import Worksheet from "./Worksheet.jsx";
 import ContextField from "./ContextField.jsx";
 import { download, jsonFilename } from "./downloads.js";
@@ -242,7 +244,7 @@ function Button({ children, secondary = false, type = "button", ...props }) {
     </button>
   );
 }
-function ProjectListRow({ title, detail, busy, onOpen, onDelete }) {
+function ProjectListRow({ title, detail, busy, onOpen, onDelete, onExport, device }) {
   const detailId = useId();
   return (
     <div className="project-library-row">
@@ -257,15 +259,25 @@ function ProjectListRow({ title, detail, busy, onOpen, onDelete }) {
         <strong>{title}</strong>
         {detail && <small id={detailId}>{detail}</small>}
       </button>
-      <button
-        type="button"
-        className="text-button project-delete"
-        disabled={busy}
-        onClick={onDelete}
-        aria-label={t("„{0}“ löschen", { 0: title })}
-      >
-        {t("Löschen ")}
-      </button>
+      {device ? (
+        <details className="switch-menu project-versions">
+          <summary className="button secondary">{t("Versionen verwalten")}</summary>
+          <div className="menu-body">
+            {[[t("Auf diesem Gerät"), device.onExport, device.onDelete], [t("Online"), onExport, onDelete]].map(([label, save, remove]) => (
+              <section key={label}>
+                <strong>{label}</strong>
+                <button type="button" className="text-button" disabled={busy} onClick={event => runMenuAction(event, save)}>{t("Export")}</button>
+                <button type="button" className="text-button" disabled={busy} onClick={event => runMenuAction(event, remove)}>{t("Löschen")}</button>
+              </section>
+            ))}
+          </div>
+        </details>
+      ) : <div className="actions">
+        <button type="button" className="text-button" disabled={busy} onClick={onExport}
+          aria-label={t("„{0}“ exportieren", { 0: title })}>{t("Export")}</button>
+        <button type="button" className="text-button project-delete" disabled={busy} onClick={onDelete}
+          aria-label={t("„{0}“ löschen", { 0: title })}>{t("Löschen")}</button>
+      </div>}
     </div>
   );
 }
@@ -597,7 +609,8 @@ export default function App() {
   const accountArchive = archive?.owner === accountId ? archive : null;
   const entries = accountArchive?.entries || [];
   const onlineById = new Map(entries.map((entry) => [entry.id, entry]));
-  const localIds = new Set(projects.map((project) => project.id));
+  const deviceById = new Map(projects.map(project => [project.id, project]));
+  const deviceProjects = projects.filter(project => !onlineById.has(project.id));
   const recentProjects = [
     ...projects.map((project) => ({
       ...project,
@@ -605,7 +618,7 @@ export default function App() {
       local: true,
     })),
     ...entries
-      .filter((entry) => !localIds.has(entry.id))
+      .filter((entry) => !deviceById.has(entry.id))
       .map((entry) => ({
         ...entry,
         openedAt: Date.parse(entry.updated_at) || 0,
@@ -620,7 +633,7 @@ export default function App() {
   const [mySubmissions, setMySubmissions] = useState([]);
   const [adminWorkshops, setAdminWorkshops] = useState([]);
   const [editionOptions, setEditionOptions] = useState([]);
-  const [workshopTitle, setWorkshopTitle] = useState("");
+  const [credentialEditor, setCredentialEditor] = useState(false);
   const [credentials, setCredentials] = useState([]);
   const [centralProvider, setCentralProvider] = useState("openai");
   const [centralKey, setCentralKey] = useState("");
@@ -1450,7 +1463,7 @@ export default function App() {
     setBuildingSheet(false);
     setPreview(null);
   }
-  function goStep(next, openBuilder = false) {
+  function goStep(next, route) {
     setMessage("");
     setError("");
     if (next > 1 && !draft.context.thema?.trim()) {
@@ -1466,11 +1479,11 @@ export default function App() {
       setError(t("Bitte wählen Sie mindestens ein Lernerlebnis."));
       return;
     }
-    if (next === 5 && openBuilder) {
+    if (next === 5 && route === "ai") {
       setMode("external");
       setPreview(null);
       focusWorksheetBuilder();
-    } else if (next === 5 && !selfStudy) {
+    } else if (next === 5 && !selfStudy && (route === "direct" || !activeWorksheet)) {
       try {
         workshopSheet();
       } catch (error) {
@@ -1629,20 +1642,25 @@ export default function App() {
     setPage(options.page || "app");
     setPreview(null);
   }
-  async function exportProject() {
-    const snapshot = payload();
-    const meta = nextExchange(draft.id, exchange);
-    const baseline = await projectFingerprint(snapshot);
-    const file = { ...snapshot, exchange: meta };
-    delete file.exchangeBase;
-    delete file.importCopy;
-    download(
-      JSON.stringify(file, null, 2),
-      jsonFilename(projectName || draft.context.thema),
-      "application/json",
-    );
-    setExchange(meta);
-    setExchangeBase(baseline);
+  async function exportProject(id, online = false) {
+    const owner = accountId;
+    const record = online ? (await readOnlineProject(id, owner))?.payload : localRecord(id);
+    if (!record || (online && liveProject.current.accountId !== owner))
+      throw new Error(t("Projekt nicht verfügbar."));
+    const name = savedProjectName(record);
+    const snapshot = readSnapshot(record);
+    const meta = nextExchange(id, readExchange(record.exchange));
+    const file = { ...snapshot, ...(name ? { projectName: name } : {}), exchange: meta };
+    const baseline = await projectFingerprint(file);
+    download(JSON.stringify(file, null, 2), jsonFilename(name || snapshot.draft.context.thema), "application/json");
+    if (online) return;
+    if (id === liveProject.current.record.draft.id) {
+      setExchange(meta);
+      setExchangeBase(baseline);
+    } else {
+      const latest = readLocalProject(id);
+      if (latest) writeLocalProject({ ...latest, exchange: meta, exchangeBase: baseline });
+    }
   }
   function acceptImport(incoming, baseline, target, copy = false) {
     const id =
@@ -2022,6 +2040,8 @@ export default function App() {
     setPage("admin");
   }
   async function openAdminSection(id) {
+    setCentralKey("");
+    setCredentialEditor(false);
     setAdminTab(id);
     if (id === "settings") {
       const row = unwrap(
@@ -2246,8 +2266,8 @@ export default function App() {
     </>
   );
   const hasWorksheet = step === 5 && result && !buildingSheet && !preview;
-  const activeCards = hasWorksheet ? worksheetCards(visibleResult) : [];
   const printCardCatalog = hasWorksheet ? catalogFor(resultDraft).MK : [];
+  const activeCards = hasWorksheet ? orderedSheetCards(visibleResult, worksheetSections(visibleResult, resultDraft, printCardCatalog)) : [];
   const worksheetTypeName = (id) => {
     const name = printCardCatalog.find((item) => item.id === id)?.label;
     return cardTypeName(visibleResult, id, name ? t(name) : t("Spielkarte"));
@@ -2297,8 +2317,7 @@ export default function App() {
     >
       <details className="switch-menu sheet-menu" ref={sheetMenu}>
         <summary data-tour="worksheet-menu">
-          {t("Arbeitsblatt")}{" "}
-          {activeWorksheet && worksheets.indexOf(activeWorksheet) + 1}
+          {activeWorksheet ? sheetLabel(activeWorksheet, worksheets.indexOf(activeWorksheet)) : t("Arbeitsblatt")}
         </summary>
         <div className="menu-body">
           <button
@@ -2312,6 +2331,10 @@ export default function App() {
           >
             + {t("Neues Blatt")}
           </button>
+          <button type="button" onClick={() => {
+            sheetMenu.current.open = false;
+            setPage("worksheet-library");
+          }}>{t("Arbeitsblätter verwalten")}</button>
           <div
             className="worksheet-list"
             role="group"
@@ -2335,8 +2358,7 @@ export default function App() {
                   }}
                 >
                   <strong>
-                    {t("Arbeitsblatt ")}
-                    {index + 1}: {w.result.title}
+                    {sheetLabel(w, index)}: {w.result.title}
                   </strong>
                   <small>
                     {w.source.kind === "template"
@@ -2419,9 +2441,9 @@ export default function App() {
       </details>
       <div className="sheet-actions">
         {buildingSheet && !preview && (
-          <button type="button" onClick={() => setBuildingSheet(false)}>
+          <Button secondary onClick={() => setBuildingSheet(false)}>
             {t("Zurück zum Blatt")}
-          </button>
+          </Button>
         )}
         {selfStudy &&
           hasWorksheet &&
@@ -3054,6 +3076,7 @@ export default function App() {
                 )}
                 {step === 4 && (
                   <Priority
+                    showWorksheetJump={!selfStudy}
                     draft={draft}
                     onChange={change}
                     onAnnounce={setSortMessage}
@@ -3408,15 +3431,10 @@ export default function App() {
                       {t("← Zurück ")}
                     </Button>
 
-                    <div className="step-next">
-                      {step === 4 && !selfStudy && (
-                        <Button secondary onClick={() => goStep(5, true)}>
-                          {t("KI-Optionen")}
-                        </Button>
-                      )}
+                    <div className="step-next" id="worksheet-paths" tabIndex={-1}>
                       <Button
                         disabled={step === 2 && !draft.learning.length}
-                        onClick={() => goStep(step + 1)}
+                        onClick={() => goStep(step + 1, step === 4 ? "direct" : undefined)}
                       >
                         {step === 1
                           ? t("Weiter zu den Lernerlebnissen →")
@@ -3426,8 +3444,13 @@ export default function App() {
                               ? t("Weiter zur Übersicht ({0} gewählt) →", {
                                   0: draft.mechanisms.length,
                                 })
-                              : t("Weiter zum Arbeitsblatt →")}
+                              : selfStudy ? t("Weiter zum Arbeitsblatt →") : t("Direkt zum Arbeitsblatt")}
                       </Button>
+                      {step === 4 && !selfStudy && (
+                        <Button onClick={() => goStep(5, "ai")}>
+                          {t("Arbeitsblatt mit KI aufbereiten")}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 )}
@@ -3984,6 +4007,19 @@ export default function App() {
             )}
           </Card>
         )}
+        {page === "worksheet-library" && (
+          <WorksheetLibrary sheets={worksheets} project={projectTitle} onBack={() => setPage("app")}
+            onRename={(id, name) => setWorksheets(items => items.map(sheet => sheet.id === id ? { ...sheet, name } : sheet))}
+            onDelete={deleteWorksheet} onOpen={id => {
+              setActiveWorksheetId(id);
+              setBuildingSheet(false);
+              setOriginalId(null);
+              setPreview(null);
+              setStep(5);
+              setPage("app");
+            }}
+          />
+        )}
         {page === "archive" && (
           <section className="project-library">
             <header className="project-library-heading">
@@ -4005,15 +4041,6 @@ export default function App() {
                   aria-label={t("Projekt importieren")}
                 >
                   {t("Import")}
-                </button>
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={busy}
-                  onClick={() => act(exportProject)}
-                  aria-label={t("Aktuelles Projekt exportieren")}
-                >
-                  {t("Export")}
                 </button>
               </div>
               {session &&
@@ -4054,32 +4081,30 @@ export default function App() {
               }}
             />
             <div className="panel project-library-list">
-              <section
+              {(deviceProjects.length > 0 || !entries.length) && <section
                 className="project-library-section"
                 aria-labelledby="local-projects-heading"
               >
                 <h2 id="local-projects-heading">{t("Auf diesem Gerät")}</h2>
-                {projects.map((project) => (
+                {deviceProjects.map((project) => (
                   <ProjectListRow
                     key={project.id}
                     title={project.title || t("Unbenanntes Projekt")}
-                      detail={[
-                        project.id === draft.id ? saveLabel : null,
-                        project.id !== draft.id && onlineById.get(project.id)?.revision > project.cloudRevision
-                          ? t("Neuere Online-Version verfügbar")
-                          : null,
-                        project.syncCopy && !project.cloudRevision ? t("Lokale Kopie") : null,
-                        project.importCopy ? t("Importkopie") : null,
-                      ].filter(Boolean).join(" · ")}
+                    detail={[
+                      project.id === draft.id ? saveLabel : project.cloudRevision ? t("Zuletzt online gespeichert") : t("Lokal gespeichert"),
+                      project.syncCopy && !project.cloudRevision ? t("Lokale Kopie") : null,
+                      project.importCopy ? t("Importkopie") : null,
+                    ].filter(Boolean).join(" · ")}
                     busy={busy}
                     onOpen={() => act(() => openLocalProject(project.id))}
+                    onExport={() => act(() => exportProject(project.id))}
                     onDelete={() => act(() => removeLocalProject(project))}
                   />
                 ))}
                 {!projects.length && (
                   <p className="muted">{t("Keine Projekte auf diesem Gerät.")}</p>
                 )}
-              </section>
+              </section>}
               {cloud && (
                 <section
                   className="project-library-section"
@@ -4117,15 +4142,21 @@ export default function App() {
                     <ProjectListRow
                       key={project.id}
                       title={project.title || t("Unbenanntes Projekt")}
-                      detail={
-                        new Date(project.updated_at).toLocaleString(
-                          language === "en" ? "en-GB" : "de-AT",
-                        ) +
-                        t(" · Online-Version ") +
-                        project.revision
-                      }
+                      detail={[
+                        deviceById.has(project.id) ? t("Auf diesem Gerät und online") : t("Nur online"),
+                        t("Online-Version {0}", { 0: project.revision }),
+                        deviceById.get(project.id)?.title && deviceById.get(project.id).title !== project.title
+                          ? t("Auf diesem Gerät: {0}", { 0: deviceById.get(project.id).title }) : null,
+                        deviceById.has(project.id) && project.revision > deviceById.get(project.id).cloudRevision
+                          ? t("Neuere Online-Version verfügbar") : null,
+                      ].filter(Boolean).join(" · ")}
+                      device={deviceById.has(project.id) && {
+                        onExport: () => act(() => exportProject(project.id)),
+                        onDelete: () => act(() => removeLocalProject(deviceById.get(project.id))),
+                      }}
                       busy={busy}
                       onOpen={() => act(() => openOnlineProject(project.id))}
+                      onExport={() => act(() => exportProject(project.id, true))}
                       onDelete={() => act(() => removeOnlineProject(project))}
                     />
                   ))}
@@ -4290,7 +4321,7 @@ export default function App() {
                       >
                         {sharedProject.snapshot.worksheets.map((w, index) => (
                           <option key={w.id} value={w.id}>
-                            {index + 1}. {w.result.title}
+                            {sheetLabel(w, index)} · {w.result.title}
                           </option>
                         ))}
                       </select>
@@ -4480,15 +4511,15 @@ export default function App() {
             </section>
             <section className="account-section">
               <h2>{t("Abgaben")}</h2>
-              <SubmissionList
+              <SubmissionList busy={busy}
                 submissions={moderation.submissions}
                 workshops={[moderation.workshop]}
                 act={act}
-                onReview={(id) =>
+                onReview={(id, status) =>
                   setModeration((current) => ({
                     ...current,
                     submissions: current.submissions.map((s) =>
-                      s.id === id ? { ...s, status: "gesichtet" } : s,
+                      s.id === id ? { ...s, status } : s,
                     ),
                   }))
                 }
@@ -4640,15 +4671,33 @@ export default function App() {
             )}
             {adminTab === "credentials" && (
               <Card>
-                <h2>{t("Gespeicherte KI-Zugänge")}</h2>
-                <p>
-                  {t(
-                    "API-Keys werden serverseitig verschlüsselt gespeichert und nie wieder angezeigt. ",
-                  )}
-                </p>
+                <header className="editor-heading">
+                  <h2>{t("Gespeicherte KI-Zugänge")}</h2>
+                  {!credentialEditor && <Button disabled={busy} onClick={() => {
+                    setCredentialScope("private"); setCredentialWorkshopId(""); setCentralProvider("openai"); setCentralKey(""); setCredentialEditor("new");
+                  }}>{t("Zugang hinzufügen")}</Button>}
+                </header>
+                {!credentialEditor ? (
+                  <>
+                    {!credentials.length && <p className="muted">{t("Noch keine KI-Zugänge hinterlegt.")}</p>}
+                    {credentials.map(c => (
+                      <div className="archive-row" key={c.provider + (c.workshop_id || "")}>
+                        <div><strong>{PROVIDERS[c.provider]}</strong>
+                          <small>{c.workshop_id ? t("Workshop · {0}", { 0: adminWorkshops.find(w => w.id === c.workshop_id)?.title || t("Workshop") }) : t("Nur für mich")}</small>
+                        </div>
+                        <Button secondary disabled={busy} onClick={() => {
+                          setCredentialScope(c.workshop_id ? "workshop" : "private"); setCredentialWorkshopId(c.workshop_id || "");
+                          setCentralProvider(c.provider); setCentralKey(""); setCredentialEditor("edit");
+                        }}>{t("Bearbeiten")}</Button>
+                      </div>
+                    ))}
+                  </>
+                ) : <>
+                <div className="field-grid">
                 <label>
                   {t("Freigabe")}
                   <select
+                    disabled={busy || credentialEditor === "edit"}
                     value={credentialScope}
                     onChange={(e) => {
                       setCredentialScope(e.target.value);
@@ -4664,7 +4713,8 @@ export default function App() {
                     <label>
                       {t("Workshop")}
                       <select
-                        value={credentialWorkshopId}
+                        disabled={busy || credentialEditor === "edit"}
+                    value={credentialWorkshopId}
                         onChange={(e) => {
                           setCredentialWorkshopId(e.target.value);
                           setCentralKey("");
@@ -4678,16 +4728,13 @@ export default function App() {
                         ))}
                       </select>
                     </label>
-                    <p className="muted">
-                      {t(
-                        "Teilnehmende können den Zugang verwenden, sobald die Workshop-KI für diesen Workshop eingeschaltet ist.",
-                      )}
-                    </p>
+
                   </>
                 )}
                 <label>
                   {t("Anbieter ")}
                   <select
+                    disabled={busy || credentialEditor === "edit"}
                     value={centralProvider}
                     onChange={(e) => {
                       setCentralProvider(e.target.value);
@@ -4701,6 +4748,12 @@ export default function App() {
                     ))}
                   </select>
                 </label>
+                </div>
+                {credentialScope === "workshop" && (<p className="muted">
+                      {t(
+                        "Teilnehmende können den Zugang verwenden, sobald die Workshop-KI für diesen Workshop eingeschaltet ist.",
+                      )}
+                    </p>)}
                 <p>
                   {t(
                     hasSelectedCredential
@@ -4733,17 +4786,18 @@ export default function App() {
                           ...credentialTarget,
                           apiKey: centralKey.trim(),
                         });
-                        setCentralKey("");
                         setCredentials(d.credentials);
+                        setCentralKey("");
+                        setCredentialEditor(false);
                         setMessage(t("Zugang gespeichert."));
                       })
                     }
                   >
-                    {t("Zugang hinterlegen ")}
+                    {hasSelectedCredential ? t("API-Key ersetzen") : t("Zugang hinterlegen")}
                   </Button>
-                  <Button
+                  {hasSelectedCredential && <Button
                     secondary
-                    disabled={busy || !hasSelectedCredential}
+                    disabled={busy}
                     onClick={() =>
                       act(async () => {
                         if (
@@ -4755,200 +4809,23 @@ export default function App() {
                           ...credentialTarget,
                         });
                         setCredentials(d.credentials);
+                        setCentralKey("");
+                        setCredentialEditor(false);
                         setMessage(t("Zugang entfernt."));
                       })
                     }
                   >
                     {t("Zugang entfernen ")}
-                  </Button>
+                  </Button>}
+                  <Button secondary disabled={busy} onClick={() => { setCentralKey(""); setCredentialEditor(false); }}>{t("Abbrechen")}</Button>
                 </div>
+                <p className="muted">{t("API-Keys werden serverseitig verschlüsselt gespeichert und nie wieder angezeigt.")}</p>
+                </>}
               </Card>
             )}
             {adminTab === "workshops" && (
-              <Card>
-                <h2>{t("Workshops")}</h2>
-                <p className="muted">
-                  {t(
-                    "Teilen Sie den Einladungslink oder QR-Code. Nach dem Beitritt können Teilnehmende ein Projekt zuordnen und Arbeitsblätter abgeben.",
-                  )}
-                </p>
-                <form
-                  className="workshop-form"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    act(async () => {
-                      unwrap(
-                        await cloud.from("workshops").insert({
-                          title: workshopTitle,
-                          join_code: crypto.randomUUID().replaceAll("-", ""),
-                        }),
-                      );
-                      setWorkshopTitle("");
-                      setAdminWorkshops(
-                        unwrap(
-                          await cloud
-                            .from("workshops")
-                            .select("*")
-                            .order("created_at", { ascending: false }),
-                        ),
-                      );
-                      await refreshWorkshops();
-                      setMessage(
-                        t(
-                          "Workshop angelegt. Zentrale KI ist zunächst ausgeschaltet.",
-                        ),
-                      );
-                    });
-                  }}
-                >
-                  <label>
-                    {t("Neuer Workshop ")}
-                    <input
-                      value={workshopTitle}
-                      onChange={(e) => setWorkshopTitle(e.target.value)}
-                      required
-                      maxLength={200}
-                    />
-                  </label>
-                  <Button type="submit" disabled={busy} data-tour="admin-workshops">
-                    {t("Workshop anlegen ")}
-                  </Button>
-                </form>
-                {adminWorkshops.map((w) => (
-                  <div className="workshop-admin" key={w.id}>
-                    <h3>{w.title}</h3>
-                    <label className="member-scope">
-                      {t("Inhaltsfassung für neue Projekte")}
-                      <select
-                        value={w.edition_id || ""}
-                        disabled={busy}
-                        onChange={(e) => {
-                          const edition_id = e.target.value || null;
-                          act(async () => {
-                            const saved = unwrap(
-                              await cloud
-                                .from("workshops")
-                                .update({ edition_id })
-                                .eq("id", w.id)
-                                .select("edition_id")
-                                .single(),
-                            );
-                            setAdminWorkshops((previous) =>
-                              previous.map((row) =>
-                                row.id === w.id ? { ...row, ...saved } : row,
-                              ),
-                            );
-                            setMessage(t("Inhaltsfassung zugewiesen."));
-                          });
-                        }}
-                      >
-                        <option value="">
-                          {t("Aktuellen Standard verwenden")}
-                        </option>
-                        {editionOptions.map((ed) => (
-                          <option key={ed.id} value={ed.id}>
-                            {ed.title}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {w.active && (
-                      <WorkshopInvite
-                        workshop={w}
-                        act={act}
-                        message={setMessage}
-                      />
-                    )}
-                    <details className="settings-disclosure">
-                      <summary>{t("Workshop-Einstellungen")}</summary>
-                      <div className="actions">
-                        <Button
-                          secondary
-                          onClick={() =>
-                            act(async () => {
-                              unwrap(
-                                await cloud.rpc("join_workshop", {
-                                  p_code: w.join_code,
-                                }),
-                              );
-                              await refreshWorkshops();
-                              setMessage(
-                                t("Sie sind dem Workshop beigetreten."),
-                              );
-                            })
-                          }
-                        >
-                          {t("Selbst beitreten ")}
-                        </Button>
-                        <Button
-                          secondary
-                          onClick={() =>
-                            act(async () => {
-                              unwrap(
-                                await cloud
-                                  .from("workshops")
-                                  .update({ active: !w.active })
-                                  .eq("id", w.id),
-                              );
-                              await loadAdmin();
-                              await refreshWorkshops();
-                            })
-                          }
-                        >
-                          {w.active
-                            ? t("Workshop schließen")
-                            : t("Workshop öffnen")}
-                        </Button>
-                        <Button
-                          secondary
-                          onClick={() =>
-                            act(async () => {
-                              unwrap(
-                                await cloud
-                                  .from("workshops")
-                                  .update({ central_ai: !w.central_ai })
-                                  .eq("id", w.id),
-                              );
-                              await loadAdmin();
-                              await refreshWorkshops();
-                            })
-                          }
-                        >
-                          {w.central_ai
-                            ? t("Workshop-KI ausschalten")
-                            : t("Workshop-KI einschalten")}
-                        </Button>
-                      </div>
-                      <label className="member-scope">
-                        {t("Maximale KI-Aufrufe insgesamt ")}
-                        <input
-                          type="number"
-                          min="1"
-                          max="10000"
-                          defaultValue={w.generation_limit}
-                          onBlur={(e) =>
-                            act(async () => {
-                              const n = Number(e.target.value);
-                              if (!Number.isInteger(n) || n < 1 || n > 10000)
-                                throw new Error(
-                                  t("Limit muss zwischen 1 und 10000 liegen."),
-                                );
-                              unwrap(
-                                await cloud
-                                  .from("workshops")
-                                  .update({ generation_limit: n })
-                                  .eq("id", w.id),
-                              );
-                              setMessage(t("Workshoplimit gespeichert."));
-                            })
-                          }
-                        />
-                      </label>
-                    </details>
-                    <WorkshopManagement workshop={w} act={act} busy={busy} />
-                  </div>
-                ))}
-              </Card>
+              <WorkshopAdmin workshops={adminWorkshops} setWorkshops={setAdminWorkshops}
+                editions={editionOptions} refreshMemberships={refreshWorkshops} act={act} busy={busy} message={setMessage} />
             )}
             {adminTab === "submissions" && (
               <Card>
@@ -4958,14 +4835,14 @@ export default function App() {
                     "Hier erscheinen ausdrücklich eingereichte Arbeitsblätter. Online-Projekte finden Sie unter „Projekte“. ",
                   )}
                 </p>
-                <SubmissionList
+                <SubmissionList busy={busy}
                   submissions={submissions}
                   workshops={adminWorkshops}
                   act={act}
-                  onReview={(id) =>
+                  onReview={(id, status) =>
                     setSubmissions((rows) =>
                       rows.map((s) =>
-                        s.id === id ? { ...s, status: "gesichtet" } : s,
+                        s.id === id ? { ...s, status } : s,
                       ),
                     )
                   }
@@ -5042,9 +4919,6 @@ export default function App() {
           </p>
         </div>
         <div className="footer-links">
-          {["app", "archive", "admin"].includes(page) && (
-            <TourButton onClick={startTour} disabled={busy} />
-          )}
           <a
             href={`mailto:info@lmbreuer.de?subject=${encodeURIComponent("7’rizons · Feedback" + (page === "app" ? " · " + t(steps[step - 1]) : ""))}`}
           >
@@ -5056,6 +4930,9 @@ export default function App() {
               {t(label)}
             </a>
           ))}
+          {["app", "archive", "admin"].includes(page) && (
+            <TourButton onClick={startTour} disabled={busy} />
+          )}
         </div>
         {showBackground && background === "cosmic-cliffs" && (
           <p className="background-credit">
@@ -5206,7 +5083,7 @@ function WorkshopJoin({
   );
 }
 
-function SubmissionList({ submissions, workshops, act, onReview }) {
+function SubmissionList({ submissions, workshops, act, busy, onReview }) {
   return (
     <>
       {submissions.map((s) => (
@@ -5250,14 +5127,16 @@ function SubmissionList({ submissions, workshops, act, onReview }) {
           </Button>
           <Button
             secondary
+            disabled={busy}
+            aria-pressed={s.status === "gesichtet"}
             onClick={() =>
               act(async () => {
-                unwrap(await cloud.rpc("review_submission", { p_id: s.id }));
-                onReview(s.id);
+                const status = unwrap(await cloud.rpc("set_submission_review", { p_id: s.id, p_reviewed: s.status !== "gesichtet" }));
+                onReview(s.id, status);
               })
             }
           >
-            {t("Gesichtet ")}
+            {s.status === "gesichtet" && <span aria-hidden="true">✓ </span>}{t("Gesichtet ")}
           </Button>
         </div>
       ))}
