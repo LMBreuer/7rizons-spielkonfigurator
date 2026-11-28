@@ -37,7 +37,7 @@ export default function WorkshopAdmin({
   }
   if (!workshop)
     return (
-      <section className="panel" data-tour="admin-workshops">
+      <section className="panel">
         <div className="editor-heading">
           <h2>{t("Workshops")}</h2>
           {!creating && (
@@ -112,7 +112,7 @@ export default function WorkshopAdmin({
       </section>
     );
   return (
-    <section className="panel" data-tour="admin-workshops">
+    <section className="panel">
       <button className="button secondary" onClick={() => setSelected(null)}>
         ← {t("Workshops")}
       </button>

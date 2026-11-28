@@ -262,7 +262,7 @@ export default function Members({ workshops, superadmin, act, busy }) {
   return (
     <section className="panel">
       <h2>{t("Mitglieder")}</h2>
-      <label className="member-scope" data-tour="admin-members">
+      <label className="member-scope">
         {t("Nach Workshop filtern")}
         <select value={scope} onChange={(e) => setScope(e.target.value)}>
           {superadmin && (

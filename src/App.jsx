@@ -96,7 +96,7 @@ const API_KEY_GUIDES = {
 };
 const onlineAccessNotice =
   "Beim ersten Online-Speichern werden dieses Projekt und seine späteren Änderungen automatisch synchronisiert. Die Administration kann das Projekt samt Arbeitsblättern einsehen und Workshops zuordnen. Die Workshopmoderation sieht bei einer Zuordnung den Titel und das Änderungsdatum.";
-const projectTourSteps = projectTour.filter((step) =>
+const availableProjectSteps = projectTour.filter((step) =>
   cloud ? !step.offline : !step.online,
 );
 
@@ -478,7 +478,7 @@ export default function App() {
       ? 4
       : saved.step || 1,
   );
-  const step = (!tour?.admin && projectTourSteps[tour?.index]?.screen) || savedStep;
+  const step = tour?.steps[tour.index]?.screen || savedStep;
   const [buildingSheet, setBuildingSheet] = useState(
     saved.buildingSheet === true,
   );
@@ -2182,12 +2182,11 @@ export default function App() {
     ["settings", t("KI-Einstellungen")],
   ];
   function showTourStep(index, current = tour) {
-    const step = (current.admin ? adminTour : projectTourSteps)[index];
+    const step = current.steps[index];
     if (!step) return;
     setTour({ ...current, index });
-    if (step.section) {
-      if (adminTab !== step.section) act(() => openAdminSection(step.section));
-    } else if (step.archive) {
+    if (current.admin) return;
+    if (step.archive) {
       if (page !== "archive") openArchive();
     } else if (page !== "app") {
       setPage("app");
@@ -2200,8 +2199,14 @@ export default function App() {
   function startTour(event) {
     const isAdminTour = page === "admin";
     if (!isAdminTour) dismissTourInvitation();
+    const canShowCards = Boolean(activeWorksheet && !buildingSheet && !preview && result.templateVariant !== "overview");
+    const sheetSteps = { library: Boolean(activeWorksheet), cards: canShowCards, introduction: !canShowCards };
     showTourStep(0, {
       admin: isAdminTour,
+      steps: isAdminTour ? adminTour : availableProjectSteps.filter((step) =>
+        (!step.mode || step.mode === (selfStudy ? "self-study" : "workshop")) &&
+        (!step.sheet || sheetSteps[step.sheet]),
+      ),
       origin: page,
       trigger: event.currentTarget,
     });
@@ -2313,7 +2318,7 @@ export default function App() {
       aria-label={t("Arbeitsblatt verwalten")}
     >
       <details className="switch-menu sheet-menu" ref={sheetMenu}>
-        <summary data-tour="worksheet-menu">
+        <summary>
           {activeWorksheet ? sheetLabel(activeWorksheet, worksheets.indexOf(activeWorksheet)) : t("Arbeitsblatt")}
         </summary>
         <div className="menu-body">
@@ -2328,7 +2333,7 @@ export default function App() {
           >
             + {t("Neues Blatt")}
           </button>
-          <button type="button" onClick={() => {
+          <button type="button" data-tour="sheet-library" onClick={() => {
             sheetMenu.current.open = false;
             setPage("worksheet-library");
           }}>{t("Arbeitsblätter verwalten")}</button>
@@ -3434,7 +3439,7 @@ export default function App() {
                       {t("← Zurück ")}
                     </Button>
 
-                    <div className="step-next" id="worksheet-paths" tabIndex={-1}>
+                    <div className="step-next" id="worksheet-paths" data-tour={step === 4 ? "worksheet-paths" : undefined} tabIndex={-1}>
                       <Button
                         disabled={step === 2 && !draft.learning.length}
                         onClick={() => goStep(step + 1, step === 4 ? "direct" : undefined)}
@@ -4553,6 +4558,7 @@ export default function App() {
                     <button
                       key={id}
                       type="button"
+                      data-tour={`admin-nav-${id}`}
                       aria-current={adminTab === id ? "page" : undefined}
                       disabled={busy}
                       onClick={() => act(() => openAdminSection(id))}
@@ -4815,7 +4821,7 @@ export default function App() {
             )}
             {adminTab === "submissions" && (
               <Card>
-                <h2 data-tour="admin-submissions">{t("Abgaben an die Moderation")}</h2>
+                <h2>{t("Abgaben an die Moderation")}</h2>
                 <p>
                   {t(
                     "Hier erscheinen ausdrücklich eingereichte Arbeitsblätter. Online-Projekte finden Sie unter „Projekte“. ",
@@ -4886,7 +4892,7 @@ export default function App() {
       )}
       {tour && (!tour.admin || (admin && page === "admin")) && (
         <GuidedTour
-          steps={tour.admin ? adminTour : projectTourSteps}
+          steps={tour.steps}
           index={tour.index}
           onChange={showTourStep}
           onClose={closeTour}
